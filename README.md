@@ -328,9 +328,9 @@ Run:
 npm test
 ```
 
-The test suite currently contains **104 tests**:
+The test suite currently contains **108 tests**:
 
-- 86 server tests
+- 90 server tests
 - 18 client tests
 
 Coverage includes:

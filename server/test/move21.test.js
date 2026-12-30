@@ -13,7 +13,9 @@ test("Move 2.1 exact restaurant regression", () => {
       "Develop the restaurant website",
       "Implement menu viewing",
       "Implement contact functionality",
+      "User role: Customers",
       "Incorporate client-provided menu text and images",
+      "Deadline: Launch by 30 March 2027",
     ],
   );
   assert.equal(
@@ -22,11 +24,11 @@ test("Move 2.1 exact restaurant regression", () => {
   );
 });
 
-test("Move 2.1 keeps launch date out of checklist", () => {
+test("Move 2.1 includes the launch date in the checklist", () => {
   const result = analyzeRequest(REQUEST);
   assert.ok(
-    result.deliverablesChecklist.every(
-      (item) => !/30 March 2027/i.test(item.text),
+    result.deliverablesChecklist.some(
+      (item) => /30 March 2027/i.test(item.text),
     ),
   );
 });

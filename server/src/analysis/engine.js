@@ -16,7 +16,7 @@ export const VAGUE_TERMS = {
 const DELIVERABLE_NOUNS =
   "e-?commerce (?:website|web app|web application|store|shop|platform)|website|web app|web application|mobile app|application|app|platform|portal|dashboard|store|shop|landing page|blog|cms|system|software|api|database";
 const FEATURE_NOUNS =
-  "login|authentication|sign[- ]?up|registration|checkout|payment|search|filter|cart|booking|reservation|notification|chat|admin panel|content management|analytics|reporting|upload|download|profile|account|menu|contact";
+  "login|authentication|sign[- ]?up|registration|checkout|payment|search|filter|cart|booking|reservation|notification|chat|admin panel|content management|analytics|reporting|upload|download|profile|account|menu|contact|attendance tracking|dashboard";
 const TECHNOLOGIES =
   "React|Next\\.js|Vue|Angular|Node(?:\\.js)?|Express|WordPress|WooCommerce|Shopify|Python|Django|Flask|PHP|Laravel|Ruby|Rails|Java|Spring|C#|\\.NET|MySQL|PostgreSQL|MongoDB|Firebase|Supabase|AWS|Azure|Google Cloud";
 
@@ -30,7 +30,9 @@ const featurePattern = new RegExp(
 );
 const technologyPattern = new RegExp(`\\b(${TECHNOLOGIES})\\b`, "i");
 const deadlinePattern =
-  /\b(?:by|before|due|dead\s*line|delivery date|launch date|complete(?:d)? by|on)\b[^.!?\n]{0,80}|(?:end of|beginning of|start of) (?:this|next|the) (?:week|month|year)\b/i;
+  /\b(?:by|before|due|dead\s*line|delivery date|launch date|complete(?:d)? by|on)\b[^.!?\n]{0,80}|(?:end of|beginning of|start of) (?:this|next|the) (?:week|month|year)\b|(?:complete(?:d)?|finish(?:ed)?|deliver(?:ed)?|launch(?:ed)?)\s+within\s+\d+\s+(?:day|days|week|weeks|month|months)\b/i;
+const RELATIVE_DEADLINE_PATTERN =
+  /(?:complete(?:d)?|finish(?:ed)?|deliver(?:ed)?|launch(?:ed)?)\s+within\s+\d+\s+(?:day|days|week|weeks|month|months)\b/i;
 const MONTH_NAME =
   "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
 const FULL_MONTH_DATE_PATTERN = new RegExp(
@@ -53,6 +55,29 @@ function splitSentences(text) {
   return matches
     .map((sentence) => sentence.trim())
     .filter(Boolean);
+}
+
+function detectRelativeDeadlineStart(sentences) {
+  return sentences
+    .filter((sentence) => RELATIVE_DEADLINE_PATTERN.test(sentence))
+    .map((sentence, index) => {
+      const deadline = sentence.match(RELATIVE_DEADLINE_PATTERN)[0];
+      return {
+        id: makeId("unc", index),
+        text: `Unclear: Starting date for "${deadline}"`,
+        evidence: deadline,
+        reason: "The starting date for the relative deadline is not specified.",
+        suggestion:
+          "Confirm the date from which the relative deadline period starts.",
+      };
+    });
+}
+
+function findRelativeDeadline(sentences) {
+  const match = sentences
+    .map((sentence) => sentence.match(RELATIVE_DEADLINE_PATTERN))
+    .find(Boolean);
+  return match ? match[0] : null;
 }
 
 function makeId(prefix, index) {
@@ -109,6 +134,26 @@ function extractAbilityFeatures(sentence) {
         evidence: action,
       };
     });
+}
+
+function extractEnumeratedFeatures(sentence) {
+  if (!/[,\n]/.test(sentence) || !/\band\b/i.test(sentence)) return [];
+
+  const featurePattern = new RegExp(
+    `\\b((?:student|teacher|admin|user|customer|client)\\s+(?:login|authentication)|attendance tracking|(?:a\\s+)?dashboard)\\b`,
+    "gi",
+  );
+  return [...sentence.matchAll(featurePattern)].map((match) => {
+    const evidence = match[1].trim().replace(/^a\s+/i, "");
+    const feature =
+      evidence.charAt(0).toUpperCase() + evidence.slice(1);
+    return {
+      id: "",
+      category: "feature",
+      text: `Feature: ${feature}`,
+      evidence,
+    };
+  });
 }
 
 function extractPageRequirements(sentence) {
@@ -252,9 +297,10 @@ function detectConfirmed(text, sentences) {
     }
 
     const abilityFeatures = extractAbilityFeatures(sentence);
+    const enumeratedFeatures = extractEnumeratedFeatures(sentence);
     if (abilityFeatures.length) {
       confirmed.push(...abilityFeatures);
-    } else {
+    } else if (!enumeratedFeatures.length) {
       const feature = sentence.match(featurePattern);
       if (feature) {
         confirmed.push({
@@ -265,6 +311,8 @@ function detectConfirmed(text, sentences) {
         });
       }
     }
+
+    confirmed.push(...enumeratedFeatures);
 
     const actorClauses = sentence
       .split(/,\s*(?:and\s+)?|;\s*|\s+and\s+(?=(?:administrators?|admins?|teachers?|students?|patients?|doctors?|customers?|users?|visitors?|managers?|receptionists?)\b)/i)
@@ -424,7 +472,7 @@ function detectMissing(text, confirmed) {
   const hasCategory = (category) =>
     confirmed.some((item) => item.category === category);
   const checks = [
-    ["Deadline", /\b(?:by|before|due|dead\s*line|delivery date|launch date|end of|on)\b/i, "No deadline or delivery date was specified."],
+    ["Deadline", /\b(?:by|before|due|dead\s*line|delivery date|launch date|end of|on|(?:complete(?:d)?|finish(?:ed)?|deliver(?:ed)?|launch(?:ed)?)\s+within\s+\d+\s+(?:day|days|week|weeks|month|months))\b/i, "No deadline or delivery date was specified."],
     ["Budget", /\b(?:budget|cost|price|fees|investment|spend)\b/i, "No budget or cost limit was specified."],
     ["Audience", /\b(?:audience|users|customers|visitors|buyers|for (?:small|large|...))\b/i, "No target audience was specified."],
     ["Pages / sections", () => hasCategory("page"), "No page or section scope was specified."],
@@ -555,9 +603,6 @@ function buildQuestions(
 
 function buildChecklist(confirmed) {
   return confirmed
-    .filter((item) =>
-      ["deliverable", "feature", "responsibility"].includes(item.category),
-    )
     .map((item, index) => ({
       id: makeId("chk", index),
       text:
@@ -626,7 +671,13 @@ function buildOverview(confirmed) {
   return sentences.join(" ");
 }
 
-function buildDraft(confirmed, missing, checklist, partialDeadline) {
+function buildDraft(
+  confirmed,
+  missing,
+  checklist,
+  partialDeadline,
+  relativeDeadline,
+) {
   const section = (category) =>
     confirmed
       .filter((item) => item.category === category)
@@ -643,7 +694,10 @@ function buildDraft(confirmed, missing, checklist, partialDeadline) {
     pages: section("page"),
     roles: section("role"),
     design: section("design"),
-    constraints: section("constraint"),
+    constraints: [
+      ...section("constraint"),
+      ...(relativeDeadline ? [relativeDeadline] : []),
+    ],
     responsibilities: section("responsibility"),
     deadlines: [
       ...section("deadline"),
@@ -675,9 +729,11 @@ export function analyzeRequest(requestText) {
   const unclearRequirements = [
     ...detectUnclear(vagueTerms, concreteDeadline),
     ...detectPartialDeadline(sentences),
+    ...detectRelativeDeadlineStart(sentences),
   ].map((item, index) => ({ ...item, id: makeId("unc", index) }));
   const missingDetails = detectMissing(text, confirmedRequirements);
   const partialDeadline = findPartialDeadline(sentences);
+  const relativeDeadline = findRelativeDeadline(sentences);
   const deliverablesChecklist = buildChecklist(confirmedRequirements);
   const deliverableName =
     confirmedRequirements.find((item) => item.category === "deliverable")
@@ -707,6 +763,7 @@ export function analyzeRequest(requestText) {
       missingDetails,
       deliverablesChecklist,
       partialDeadline,
+      relativeDeadline,
     ),
   };
 }

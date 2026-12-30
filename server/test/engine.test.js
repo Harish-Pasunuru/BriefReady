@@ -50,7 +50,9 @@ test("clear request extracts explicit deliverable", () => {
       "Develop the restaurant website",
       "Implement menu viewing",
       "Implement contact functionality",
+      "User role: Customers",
       "Incorporate client-provided menu text and images",
+      "Deadline: Launch by 30 March 2027",
     ],
   );
   assert.equal(
@@ -86,9 +88,143 @@ test("explicit feature is confirmed", () => {
   );
 });
 
+test("enumerated login, attendance, and dashboard features are confirmed", () => {
+  const request =
+    "student login, teacher login, attendance tracking and a dashboard";
+  const result = analyzeRequest(request);
+
+  assert.deepEqual(
+    result.confirmedRequirements
+      .filter((item) => item.category === "feature")
+      .map((item) => item.text),
+    [
+      "Feature: Student login",
+      "Feature: Teacher login",
+      "Feature: Attendance tracking",
+      "Feature: Dashboard",
+    ],
+  );
+  assert.ok(
+    result.confirmedRequirements.every((item) =>
+      request.includes(item.evidence),
+    ),
+  );
+});
+
+test("production-style student management request extracts all features and brief sections", () => {
+  const request =
+    "I need a student management website. It should have student login, teacher login, attendance tracking and a dashboard. I want it completed within 30 days.";
+  const result = analyzeRequest(request);
+  const featureTexts = result.confirmedRequirements
+    .filter((item) => item.category === "feature")
+    .map((item) => item.text);
+
+  assert.deepEqual(featureTexts, [
+    "Feature: Student login",
+    "Feature: Teacher login",
+    "Feature: Attendance tracking",
+    "Feature: Dashboard",
+  ]);
+  assert.ok(
+    result.confirmedRequirements.some(
+      (item) =>
+        item.category === "deliverable" &&
+        item.text === "Deliverable: website",
+    ),
+  );
+  assert.ok(
+    result.confirmedRequirements.some(
+      (item) =>
+        item.category === "deadline" &&
+        item.text === "Deadline: completed within 30 days",
+    ),
+  );
+  assert.ok(
+    result.unclearRequirements.some(
+      (item) =>
+        item.reason ===
+        "The starting date for the relative deadline is not specified.",
+    ),
+  );
+  assert.deepEqual(result.draftBrief.features, [
+    "Student login",
+    "Teacher login",
+    "Attendance tracking",
+    "Dashboard",
+  ]);
+  assert.deepEqual(result.draftBrief.constraints, [
+    "completed within 30 days",
+  ]);
+  assert.deepEqual(result.draftBrief.deadlines, [
+    "completed within 30 days",
+  ]);
+
+  for (const feature of [
+    "Student login",
+    "Teacher login",
+    "Attendance tracking",
+    "Dashboard",
+  ]) {
+    assert.ok(
+      result.deliverablesChecklist.some(
+        (item) => item.text === feature,
+      ),
+      `Checklist should contain ${feature}`,
+    );
+  }
+  assert.equal(
+    new Set(result.deliverablesChecklist.map((item) => item.text)).size,
+    result.deliverablesChecklist.length,
+  );
+  assert.equal(
+    result.deliverablesChecklist.length,
+    result.confirmedRequirements.length,
+  );
+});
+
 test("deadline is extracted", () => {
   const result = analyzeRequest("We need a website by 1 April 2027.");
   assert.ok(result.confirmedRequirements.some((item) => item.category === "deadline"));
+});
+
+test("relative deadline is confirmed and its starting date is unclear", () => {
+  const request = "The project must be completed within 30 days.";
+  const result = analyzeRequest(request);
+
+  assert.ok(
+    result.confirmedRequirements.some(
+      (item) =>
+        item.category === "deadline" &&
+        item.text === "Deadline: completed within 30 days",
+    ),
+  );
+  assert.ok(
+    result.unclearRequirements.some(
+      (item) => item.reason === "The starting date for the relative deadline is not specified.",
+    ),
+  );
+  assert.ok(
+    !result.missingDetails.some((item) => item.area === "Deadline"),
+  );
+});
+
+test("every confirmed requirement is represented in the editable deliverables", () => {
+  const result = analyzeRequest(
+    "Build a website with React. It should include a login.",
+  );
+  const checklistSources = new Set(
+    result.deliverablesChecklist.map((item) => item.source),
+  );
+
+  assert.equal(
+    result.deliverablesChecklist.length,
+    result.confirmedRequirements.length,
+  );
+  assert.ok(
+    result.confirmedRequirements.every((item) =>
+      checklistSources.has(item.evidence),
+    ),
+  );
 });
 
 test("missing deadline is reported", () => {
