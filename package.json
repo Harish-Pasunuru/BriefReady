@@ -1,0 +1,14 @@
+{
+  "name": "briefready",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Turn one messy client project request into a clear, editable project brief.",
+  "scripts": {
+    "dev": "concurrently --names server,client --prefix-colors magenta,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "test": "npm test --prefix server && npm test --prefix client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
