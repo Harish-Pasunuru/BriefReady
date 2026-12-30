@@ -132,11 +132,11 @@ When possible, questions are contextualized to the request domain.
 
 | Area | Technology |
 | --- | --- |
-| Frontend | React 18, Vite 5, JavaScript |
-| Backend | Node.js, Express 4 |
-| Validation | Zod |
+| Frontend | React 18.3.1, Vite 5.4.21, @vitejs/plugin-react 4.7.0, JavaScript |
+| Backend | Node.js, Express 4.22.3, CORS 2.8.6, dotenv 16.6.1 |
+| Validation | Zod 3.25.76 |
 | Testing | Node.js `node:test` |
-| Development tooling | concurrently |
+| Development tooling | concurrently 9.2.5 |
 
 No database or external model/API dependency is required.
 
@@ -166,14 +166,28 @@ editor state as plain text.
 
 ```text
 BriefReady-Round2/
+├── .gitignore
+├── package.json
+├── package-lock.json
 ├── client/
+│   ├── .env.example
+│   ├── index.html
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── vite.config.js
 │   ├── src/
 │   │   ├── App.jsx
 │   │   ├── App.css
+│   │   ├── index.css
 │   │   ├── textUtils.js
 │   │   └── main.jsx
 │   └── test/
+│       ├── move23.test.js
+│       └── textUtils.test.js
 ├── server/
+│   ├── .env.example
+│   ├── package.json
+│   ├── package-lock.json
 │   ├── src/
 │   │   ├── app.js
 │   │   ├── index.js
@@ -182,9 +196,14 @@ BriefReady-Round2/
 │   │       ├── text.js
 │   │       └── validation.js
 │   └── test/
+│       ├── api.test.js
+│       ├── engine.test.js
+│       ├── move21.test.js
+│       ├── move22.test.js
+│       ├── move23.test.js
+│       └── move23b.test.js
 ├── docs/
 │   └── BUILD_LOG.md
-├── package.json
 └── README.md
 ```
 
@@ -192,7 +211,7 @@ BriefReady-Round2/
 
 ### Prerequisites
 
-- Node.js 18 or newer
+- Node.js 18.x or 20+ (`^18.0.0 || >=20.0.0`, as required by Vite 5)
 - npm
 
 ### Install
@@ -364,7 +383,9 @@ not perform request analysis.
 ## Deployment status and deployment guide
 
 **Deployment status: Pending.** No working public deployment URL is present in
-the repository, and no deployment configuration is included. A public URL
+the repository. The referenced `render.yaml`, `client/vercel.json`, and
+`docs/DEPLOYMENT.md` deployment files do not exist, so no hosted deployment
+configuration or deployment-guide file is currently included. A public URL
 must be verified before deployment can be reported as complete.
 
 Deployment guide:
