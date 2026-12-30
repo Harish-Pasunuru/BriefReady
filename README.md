@@ -1,392 +1,407 @@
 # BriefReady
 
-> Turn one messy client project request into a clear, editable project brief.
+### Turn one messy client request into a clear, editable project brief.
 
-**Team:** INTERNS
-**Team Leader:** Harish Pasunuru
-**Hackathon:** HackTheFuture — Round 2
-**Status (Move 2.3):** 🟢 Requirement Analysis Engine complete with final
-quality refinement — a deterministic, rules-based engine classifies a
-client request into Confirmed / Unclear / Missing, with exact evidence
-quotations, a non-empty evidence-only project overview, separated editable
-checklist cards (title + evidence line), prioritized contextual client
-questions, and an editable draft brief grouped into features / constraints /
-responsibilities / deadlines, whose copied text matches the visible editor.
-Move 2.3 (continued) adds robust month-name deadline parsing (yearless
-dates such as "the dead line is jan 2" are Unclear partial deadlines —
-only the year is asked, never invented; full dates stay Confirmed with no
-redundant question), consistent e-commerce deliverable extraction
-("Deliverable: E-commerce website", grammatical overview/checklist),
-"responsive" as an Unclear quality requirement, an e-commerce
-store-scope clarification (never assumed features), and labelled
-Field/Status lines for every unresolved field. Round-2 fixes (same
-recording) make every brief editor an autosizing multiline textarea — long
-deliverable titles wrap fully visible at any width — surface the partial
-deadline inside the brief's Deadlines group ("January 2 – Year to be
-confirmed", `Deadline year` unresolved), and render unresolved field and
-status as separate block elements so values can never concatenate.
+BriefReady is a full-stack, rules-based requirement analysis tool built for
+HackTheFuture — Round 2. It transforms a pasted client project request into
+traceable requirements, prioritized clarification questions, an editable
+deliverables checklist, and a grouped project brief.
 
-> **Important — no generative AI / external model API:** Moves 2–2.2 deliberately
-> do **not** use the Gemini API, Google AI Studio, or any other external model
-> API. Analysis is performed by a transparent, deterministic, rules-based
-> engine that runs entirely on this project's backend. No API keys are
-> requested or stored, and no model-based semantic reasoning is claimed.
+The analysis engine is deterministic and runs entirely inside the backend.
+No generative AI, LLM, model API, API key, or external AI service is used.
 
 ---
 
-## What this is
+## Problem we solve
 
-BriefReady accepts **one pasted client project request** and produces an
-editable project brief:
+Client requests are often vague, incomplete, or mixed together. Teams can
+misread a casual suggestion as a commitment, miss missing decisions, or spend
+time rewriting the same requirements into a project brief.
 
-1. The user pastes the original request.
-2. The backend engine extracts explicitly stated deliverables, features,
-   constraints, dates, responsibilities, and technology requirements.
-3. Findings are classified:
-   - **Confirmed** — only requirements explicitly supported by the request
-     wording, each with an exact evidence quotation. Vague descriptive
-     qualities are never confirmed.
-   - **Unclear** — vague/ambiguous phrases quoted verbatim, with an explanation
-     and a clarification suggestion.
-   - **Missing** — relevant decisions the request does not specify (marked
-     "Not specified", never presented as facts).
-4. The UI shows the original request (vague terms highlighted) alongside its
-   findings, an editable deliverables checklist (confirmed items only, each
-   card showing its evidence on a separate line), prioritized client
-   questions with copy buttons, and an editable draft brief (grouped by
-   features / constraints / responsibilities / deadlines) whose copied text
-   exactly matches the visible editor.
+BriefReady makes the boundaries visible:
 
-Planned for Round 3 (not implemented in Moves 2–2.2):
+- what was explicitly stated;
+- what needs clarification;
+- what is absent;
+- what evidence supports each finding.
 
-1. Context-aware contradiction detection.
-2. Adaptive clarification questions.
-3. Requirement traceability and change tracking.
+## Our solution
 
-## How the rules-based engine works
+BriefReady sends one client request through a transparent, rules-based engine
+and presents the result in a React interface:
 
-`server/src/analysis/engine.js` is a pure, testable module:
+1. Extract requirements from the original wording.
+2. Classify findings as **Confirmed**, **Unclear**, or **Missing**.
+3. Preserve exact evidence quotations.
+4. Generate editable brief sections and a confirmed-only checklist.
+5. Ask contextual questions for unresolved decisions.
 
-- **Sentence splitting** preserves exact substrings of the original text, so
-  every evidence quote is guaranteed to exist verbatim.
-- **Signal patterns** detect deliverables (creation verb + deliverable noun),
-  features, constraints, dates/deadlines, responsibilities, and named
-  technologies — only when explicitly stated. A casual noun mention without a
-  creation verb is not treated as a requirement.
-- **Feature clauses are split, never combined:** an ability statement such as
-  "Customers should be able to view the menu and contact us" yields two
-  separate Feature items (menu viewing; a separate Contact feature), and
-  ability statements are never also classified as Constraints. Constraints
-  are quality/compliance obligations only (accessible, secure, GDPR, ...).
-- **Vague qualities are never confirmed:** descriptive adjectives such as
-  "modern" are stripped from confirmed deliverable/feature wording and
-  reported as Unclear design wording that still needs definition.
-- **Only concrete dates are confirmed deadlines:** "launch by 30 March 2027"
-  is a Confirmed deadline, while vague urgency ("quickly", "ASAP") is Unclear
-  only. With a launch date supplied, "quickly" gets the suggestion *"A launch
-  date of 30 March 2027 is already provided. Confirm whether this date
-  satisfies the requested urgency."* and no redundant deadline question is
-  asked; without a concrete date, exactly one high-priority deadline question
-  is asked.
-- **Provided assets vs. brand assets:** "We will provide the menu text and
-  images" confirms client responsibility for those assets — they are never
-  reported as Missing. Unspecified brand identity/logo assets are tracked
-  separately as **Brand identity / logo / visual references**, with a
-  contextual question.
-- **Contact method stays unresolved:** contact functionality is confirmed,
-  but if no method (form / phone / email) is specified, the engine asks
-  *"How should customers contact …: through a contact form, phone number,
-  email or a combination?"* and lists *Contact method: To be confirmed*.
-  The method is never invented.
-- **Plain-text entity decoding happens exactly once**, at server ingestion
-  (`server/src/analysis/text.js`): HTML entities in submitted text
-  (`&#x43;ustomers`, `&#X57;e`, decimals, common named entities) become normal
-  readable characters in the API response, the editor, and copied text.
-  Downstream layers never re-decode, which prevents double decoding of
-  legitimately encoded text such as `&amp;#x57;e`. Everything renders as
-  React text nodes / clipboard plain text — `dangerouslySetInnerHTML` is
-  never used.
-- **Vague-term dictionary** (`VAGUE_TERMS`, configurable at the top of the
-  engine) flags subjective words such as *modern, simple, user-friendly,
-  quickly, ASAP, professional*, preserving the exact phrase and attaching a
-  concrete clarification suggestion. Findings are de-duplicated (word-boundary
-  matching, so *quick* and *quickly* never double-count).
-- **Missing-detail checks** look for deadline, budget, audience,
-  pages/sections, content responsibility, acceptance criteria, technology,
-  brand identity/logo/visual references, hosting, and scale — absent areas
-  are "Not specified". Client-provided content assets are confirmed, never
-  missing.
-- **Questions are contextual and intent-deduplicated**, e.g. *"Which pages
-  or sections should the restaurant website include?"* Decisions already
-  confirmed in the request are never asked about.
-- **Deliverables checklist** contains separate confirmed-only entries
-  (deliverable, each feature, incorporation of client-provided assets), with
-  the launch date kept as a deadline, not a checklist item. Suggestions are
-  never silently turned into commitments.
-- **Project overview** is generated sentence-by-sentence from confirmed
-  requirements only (deliverable → capabilities → responsibilities → target
-  launch date) and is never empty.
-- **Validation guardrail**: `server/src/analysis/validation.js` uses Zod to
-  validate input, and the API re-checks that every evidence quote is present
-  verbatim in the original request before responding.
+## How BriefReady works
 
-### Move 2.2 worked example (exact regression request)
+1. **Enter a request** — paste one client project request into the web interface.
+2. **Analyze** — the React client sends it to `POST /api/analyze`.
+3. **Decode safely** — the server performs single-pass plain-text entity decoding.
+4. **Extract requirements** — deterministic patterns identify deliverables,
+   features, constraints, deadlines, responsibilities, technologies, pages,
+   roles, design preferences, and provided assets.
+5. **Classify and validate** — findings are organized and evidence quotes are
+   checked against the original request.
+6. **Review and edit** — users can edit checklist items and every brief section.
+7. **Copy** — the copied brief reflects the current visible editor state.
 
-Input: *"Build a modern website for our restaurant. Customers should be able
-to view the menu and contact us. We need it quickly. We will provide the menu
-text and images. Please launch by 30 March 2027."*
+## Core features
 
-Corrected output: deliverable = restaurant website ("modern" Unclear, not
-confirmed); Features = menu viewing + separate Contact feature (no
-constraint); Responsibility = client will provide the menu text and images
-(never Missing; brand/logo/visual references are the separate missing area);
-Deadline = Launch by 30 March 2027 (only confirmed date; "quickly" asks no
-redundant deadline question). Checklist: *Develop the restaurant website /
-Implement menu viewing / Implement contact functionality / Incorporate
-client-provided menu text and images.* Overview: *"Develop a restaurant
-website that allows customers to view the menu and contact the restaurant.
-The client will provide the menu text and images. The target launch date is
-30 March 2027."* Featured questions: pages/sections for the restaurant
-website, existing logo/brand colors/visual references, and how customers
-should contact the restaurant.
+- Exact, evidence-backed requirement extraction
+- Confirmed / Unclear / Missing classification
+- Highlighted vague terms in the original request
+- Generalized extraction for pages, roles, and design preferences
+- Editable, confirmed-only deliverables checklist
+- Autosizing multiline editors
+- Editable grouped project brief
+- Prioritized, contextual clarification questions
+- Plain-text clipboard output with checklist status markers
+- Single-pass entity decoding without unsafe HTML rendering
+- Stale-response protection for consecutive analyses
 
-### Why was the initially proposed Gemini integration not used?
+## Confirmed / Unclear / Missing
 
-Move 1 originally anticipated a Gemini-based analysis step. For Move 2 the
-team chose a deterministic rules-based engine instead because it is:
+| Classification | Meaning |
+| --- | --- |
+| **Confirmed** | Explicitly supported by the request, with an exact evidence quotation |
+| **Unclear** | Ambiguous or subjective wording that requires definition |
+| **Missing** | Relevant decision or detail absent from the request |
 
-- **Transparent** — every classification can be traced to a visible rule and
-  an exact quote from the request; judges and users can see *why* something
-  was flagged.
-- **Honest** — it cannot hallucinate requirements; anything it cannot support
-  with a quote stays Unclear/Missing instead of being invented.
-- **Key-free and offline-friendly** — no external API keys, no network model
-  calls, no per-request cost, and behaviour is reproducible in tests.
-- **Testable** — deterministic output allows meaningful automated assertions
-  (exact evidence matching, de-duplication, error handling).
+Examples of vague wording include “modern,” “simple,” “quickly,” “professional,”
+and “responsive.” Subjective wording is not silently promoted to a confirmed
+commitment.
 
-Trade-off (documented honestly): dictionary/pattern analysis cannot perform
-model-style semantic reasoning. It may miss implied requirements, synonyms
-outside its dictionaries, or nuance across sentences. See "Limitations".
+## Evidence and requirement extraction
 
-## API
+The server uses a pure, testable rules-based module at
+[`server/src/analysis/engine.js`](server/src/analysis/engine.js).
 
-### `GET /api/health`
+It uses:
 
-Connectivity check:
-```json
-{ "status": "ok", "service": "briefready-server", "move": 2, "version": "2.2", "engine": "rules-based (deterministic, no external model API)" }
+- sentence-preserving extraction;
+- creation-verb and deliverable-noun patterns;
+- feature and ability-clause segmentation;
+- concrete deadline and partial-month-date handling;
+- technology, responsibility, constraint, page, role, and design patterns;
+- a configurable vague-term dictionary;
+- de-duplicated, contextual questions;
+- Zod input validation;
+- an evidence guardrail that confirms every quoted fragment exists in the
+  submitted request.
+
+HTML entities are decoded exactly once at server ingestion. Downstream output
+uses React text nodes and plain-text clipboard content; no
+`dangerouslySetInnerHTML` rendering is used.
+
+## Editable brief and deliverables checklist
+
+The checklist contains confirmed deliverables, features, and responsibilities.
+Items start unchecked and can be edited or marked complete without losing the
+other state.
+
+The draft brief is organized into:
+
+- Project overview
+- Features
+- Pages / sections
+- User roles
+- Design
+- Constraints
+- Responsibilities
+- Deadlines
+- Deliverables
+- Unresolved fields
+
+The complete-brief copy action uses the same grouped state shown in the editor,
+including `[ ]` / `[x]` checklist status.
+
+## Prioritized client questions
+
+Clarification questions are generated from unresolved fields rather than from
+fixed domain templates. They are prioritized as high, medium, or low and
+deduplicated before display.
+
+The engine avoids asking again for decisions already confirmed in the request.
+When possible, questions are contextualized to the request domain.
+
+## Technology stack
+
+| Area | Technology |
+| --- | --- |
+| Frontend | React 18, Vite 5, JavaScript |
+| Backend | Node.js, Express 4 |
+| Validation | Zod |
+| Testing | Node.js `node:test` |
+| Development tooling | concurrently |
+
+No database or external model/API dependency is required.
+
+## System architecture
+
+```text
+Client (React + Vite)
+        |
+        | HTTP JSON
+        v
+Express API
+        |
+        | request text
+        v
+Rules-based analysis engine
+        |
+        | evidence-checked result
+        v
+React brief state + clipboard builder
 ```
 
-### `POST /api/analyze`
+The frontend checks backend health at startup, submits requests, renders
+findings, maintains editable brief/checklist state, and copies the current
+editor state as plain text.
 
-Request:
-```json
-{ "requestText": "We need a website… by 1 April 2027." }
-```
+## Project folder structure
 
-Validation: `requestText` must be a string, non-empty after trimming, at most
-20,000 characters. The stored `originalRequest` is the trimmed, entity-decoded
-plain text. Invalid input returns `400` with
-`{ "status": "error", "message": …, "code": "INVALID_REQUEST" }`.
-The complete client request is never logged (only its trimmed length).
-
-Successful response (abridged):
-```json
-{
-  "originalRequest": "…",
-  "summary": "Request analysis: 5 confirmed requirement(s), …",
-  "confirmedRequirements": [
-    { "id": "conf-1", "category": "deliverable", "text": "Deliverable: …", "evidence": "…" }
-  ],
-  "unclearRequirements": [
-    { "id": "unc-1", "text": "Unclear: …", "evidence": "…", "reason": "…", "suggestion": "…" }
-  ],
-  "missingDetails": [
-    { "id": "miss-1", "area": "Budget", "description": "No budget…", "status": "Not specified" }
-  ],
-  "vagueTerms": [
-    { "id": "vague-1", "term": "modern", "phrase": "modern", "context": "…", "suggestion": "…" }
-  ],
-  "deliverablesChecklist": [
-    { "id": "chk-1", "text": "Develop the restaurant website.", "confirmed": true, "source": "…" }
-  ],
-  "clientQuestions": [
-    { "id": "q-1", "priority": "high", "question": "Which pages or sections should the restaurant website include?", "reason": "…" }
-  ],
-  "draftBrief": {
-    "projectOverview": "Develop a restaurant website that allows …",
-    "confirmedRequirements": [{ "category": "feature", "text": "…", "evidence": "…" }],
-    "features": ["…"],
-    "constraints": ["…"],
-    "responsibilities": ["…"],
-    "deadlines": ["Launch by 30 March 2027"],
-    "deliverables": ["Develop the restaurant website", "…"],
-    "unresolvedFields": [{ "field": "Contact method", "status": "To be confirmed" }]
-  }
-}
-```
-
-## Tech stack
-
-- **Client:** React 18 + Vite 5 (JavaScript)
-- **Server:** Node.js + Express 4 (ES modules), Zod for validation
-- **Tests:** Node's built-in test runner (`node:test`) — no extra framework
-- **Dev tooling:** `concurrently` to run client + server together
-
-## Project structure
-
-```
+```text
 BriefReady-Round2/
-├── client/                 # React + Vite frontend
-│   ├── index.html
-│   ├── vite.config.js
-│   ├── .env.example
-│   ├── package.json
-│   ├── test/
-│   │   └── textUtils.test.js  # Brief-state + copied-text tests (Moves 2.1–2.3)
-│   └── src/
-│       ├── main.jsx
-│       ├── App.jsx         # Analyze flow, results, checklist cards, questions, brief
-│       ├── textUtils.js    # Brief-state mapper + copied-brief builder
-│       ├── App.css
-│       └── index.css
-├── server/                 # Node + Express backend (ES modules)
-│   ├── .env.example
-│   ├── package.json
+├── client/
 │   ├── src/
-│   │   ├── index.js        # Entry point (loads env, listens)
-│   │   ├── app.js          # Express app + routes (exported for tests)
-│   │   └── analysis/
-│   │       ├── engine.js       # Deterministic rules-based engine (Moves 2-2.2)
-│   │       ├── text.js         # Single-pass plain-text entity decoding
-│   │       └── validation.js   # Zod schema + evidence guardrail
+│   │   ├── App.jsx
+│   │   ├── App.css
+│   │   ├── textUtils.js
+│   │   └── main.jsx
 │   └── test/
-│       ├── engine.test.js  # Engine unit tests (Move 2)
-│       ├── api.test.js     # HTTP integration tests (Move 2)
-│       ├── move21.test.js  # Restaurant regressions (Move 2.1)
-│       ├── move22.test.js  # Output-quality regressions (Move 2.2)
-│       ├── move23.test.js  # Precise-evidence regressions (Move 2.3)
-│       └── move23b.test.js # Date/e-commerce regressions (Move 2.3 cont.)
+├── server/
+│   ├── src/
+│   │   ├── app.js
+│   │   ├── index.js
+│   │   └── analysis/
+│   │       ├── engine.js
+│   │       ├── text.js
+│   │       └── validation.js
+│   └── test/
 ├── docs/
-│   └── BUILD_LOG.md        # Real work recorded during the build window
-├── package.json            # Root: dev / test / install scripts
-├── .gitignore
+│   └── BUILD_LOG.md
+├── package.json
 └── README.md
 ```
 
-## Prerequisites
+## Installation and setup
 
-- Node.js **18+** (developed on Node v20.20.2)
-- npm **9+** (developed on npm 10.8.2)
+### Prerequisites
 
-## Installation
+- Node.js 18 or newer
+- npm
 
-```bash
-# From the project root (BriefReady-Round2/)
-npm install                 # installs concurrently (root dev tool)
-npm install --prefix server # express, cors, dotenv, zod
-npm install --prefix client # react, react-dom, vite
-```
+### Install
 
-Or: `npm run install:all`
-
-## Running in development
+Run from the project root:
 
 ```bash
-npm run dev   # backend on :4000 + frontend on :5173, together
+npm run install:all
 ```
 
-- **Frontend:** http://localhost:5173
-- **Backend health check:** http://localhost:4000/api/health
-- **Analyze endpoint:** `POST http://localhost:4000/api/analyze`
+This installs root, server, and client dependencies.
 
-Try it: open the frontend, click **Fill sample request**, then **Analyze request**.
+### Environment
 
-## Testing
-
-```bash
-npm test          # from the project root — server + client suites
-# or directly:
-npm test --prefix server   # 101 tests (engine + API + Move 2.1/2.2/2.3 regressions)
-npm test --prefix client   # 24 tests (brief state + copied text)
-```
-
-The suites (125 tests total, all passing) cover: empty request, very vague
-request, clear request with explicit deliverables, missing deadline, exact
-evidence-quotation matching, duplicate-question avoidance, ambiguous wording
-("easy to use"), and API error handling (empty/non-string/missing/over-long/
-malformed-JSON input, 404s); the Move 2.1 restaurant regressions (feature vs.
-constraint classification, separate contact feature, "modern" never
-confirmed, concrete-date vs. vague-urgency deadline questions, provided menu
-assets vs. brand/logo assets, exact four-entry checklist, grouped brief);
-and the Move 2.2 regressions (entity decoding through API → brief → display
-→ clipboard with double-decoding prevented, exact evidence-only overview,
-brand/visual-references rename + contextual question, exact "quickly"
-suggestion with a supplied date, contact-method question with the method
-left unresolved, checklist evidence separation and edit-to-copy sync); and
-the Move 2.3 final-quality regressions (exact minimal evidence phrases for
-menu/contact/deliverable, checklist items starting unchecked with toggle
-and edit-preserves-state, copied brief showing `[ ]`/`[x]` task status,
-separated unresolved field/status labels, and explicit empty-section
-notes instead of blank headings); and the Move 2.3 (continued) regressions
-(partial yearless-month-name deadlines such as "the dead line is jan 2"
-classified Unclear with exact evidence and a year-only clarification,
-complete dates confirmed with no redundant question, "no deadline
-specified" staying Missing with one question, e-commerce deliverable
-normalization across spellings, "responsive" Unclear-only, no invented
-store features, exact grammatical overview for the screen-recording
-request, and separated Field/Status presentation in UI markup and copied
-text); and the Move 2.3 (continued, round 2) regressions (partial deadline
-present in the final brief's Deadlines group as "January 2 – Year to be
-confirmed" with `Deadline year` unresolved and clipboard survival,
-separate block elements for unresolved field/status, autosizing multiline
-editors preserving long/multiline deliverable text into the copied brief).
-
-## Environment variables
-
-Copy the examples and adjust if needed (never commit real secrets):
+Copy the provided examples:
 
 ```bash
 cp server/.env.example server/.env
 cp client/.env.example client/.env
 ```
 
-- `server/.env` → `PORT` (default `4000`), `CLIENT_ORIGIN` (default `http://localhost:5173`)
-- `client/.env` → `VITE_API_BASE_URL` (default `http://localhost:4000`)
+On Windows Command Prompt, use:
 
-No model/API keys are used or required in Moves 2–2.2.
+```bat
+copy server\.env.example server\.env
+copy client\.env.example client\.env
+```
 
-## Limitations (honest)
+Server defaults:
 
-- Dictionary/pattern matching has **no semantic understanding**: it detects
-  explicitly signalled requirements and known vague terms. Implied needs,
-  novel synonyms, and cross-sentence nuance can be missed.
-- Vague-term coverage depends on the configurable dictionary; new ambiguous
-  phrases require dictionary entries.
-- Dates are extracted as stated ("end of next month", "30 March 2027"); no
-  calendar resolution or scheduling logic is attempted. Only concrete dates
-  confirm a deadline — vague urgency never does.
-- Feature splitting recognises common ability/"let" clause shapes and concrete
-  action verbs; unusual phrasings may still be grouped or missed.
-- The project overview is template-built from confirmed items; phrasing for
-  unusual requests may be plain, though every statement remains
-  evidence-supported.
-- The three Round 3 enhancements (contradiction detection, adaptive
-  questions, traceability/change tracking) and PDF export are **not**
-  implemented in Moves 2–2.2.
+- `PORT=4000`
+- `CLIENT_ORIGIN=http://localhost:5173`
 
-## AI & tooling disclosure
+Client default:
 
-For hackathon disclosure, see [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md). Summary:
+- `VITE_API_BASE_URL=http://localhost:4000`
 
-- **AI coding assistant:** Arena Agent (AI assistant running in the Arena
-  Agent environment) was used during the official build window to implement
-  and verify Move 1, Move 2, and Moves 2.1–2.2 code and tests. **The product
-  itself contains no generative-AI/model integration** — analysis is
-  deterministic and rules-based, implemented in `server/src/analysis/`.
-- **Gemini / Google AI Studio:** considered during planning, **not used**
-  (see "Why was the initially proposed Gemini integration not used?"). No
-  API key exists in this repository.
-- The product is built from scratch inside the hackathon window; no existing
-  finished project or template was copied.
+## Development commands
+
+Run both frontend and backend:
+
+```bash
+npm run dev
+```
+
+Run individual services:
+
+```bash
+npm run dev --prefix server
+npm run dev --prefix client
+```
+
+Build the frontend:
+
+```bash
+npm run build --prefix client
+```
+
+Preview the production frontend build:
+
+```bash
+npm run preview --prefix client
+```
+
+Run all tests:
+
+```bash
+npm test
+```
+
+## API overview
+
+### `GET /api/health`
+
+Returns backend connectivity and engine status.
+
+```json
+{
+  "status": "ok",
+  "service": "briefready-server",
+  "move": 2,
+  "version": "2.2",
+  "engine": "rules-based (deterministic, no external model API)"
+}
+```
+
+### `POST /api/analyze`
+
+Request:
+
+```json
+{
+  "requestText": "Build a website for my portfolio."
+}
+```
+
+Validation rules:
+
+- `requestText` must be a string;
+- it cannot be empty after trimming;
+- it cannot exceed 20,000 characters.
+
+Successful responses contain the original request, summary, confirmed
+requirements, unclear requirements, missing details, vague terms, checklist
+items, client questions, and a grouped draft brief.
+
+Invalid requests return `400` with an error code such as `INVALID_REQUEST`.
+
+## Testing and validation
+
+Run:
+
+```bash
+npm test
+```
+
+The test suite currently contains **104 tests**:
+
+- 86 server tests
+- 18 client tests
+
+Coverage includes:
+
+- HTTP validation and error handling;
+- exact evidence quotation checks;
+- vague-term and deadline handling;
+- entity-decoding behavior;
+- restaurant and e-commerce regressions;
+- checklist state and edit synchronization;
+- copied-brief formatting;
+- grouped Move 2.5 state.
+
+The frontend build is available through:
+
+```bash
+npm run build --prefix client
+```
+
+## Current limitations
+
+- Pattern and lexicon matching has no semantic understanding.
+- Unusual synonyms and implied requirements may be missed.
+- Calendar scheduling and deadline resolution are not performed.
+- Page, role, and design extraction depends on explicit wording and known
+  patterns.
+- The engine does not detect context-aware contradictions.
+- The project does not export PDF briefs.
+- This is a deterministic rules-based system, not a generative AI system.
+
+## AI and tooling disclosure
+
+BriefReady’s analysis engine does **not** integrate Gemini, Google AI Studio,
+an external LLM, or any other model API. It uses deterministic rules that run
+inside the project backend.
+
+An AI coding assistant was used during development to help implement and
+verify code and tests. That tooling does not run inside the product and does
+not perform request analysis.
+
+## Team members and contributions
+
+| Team member | Role | Contributions |
+| --- | --- | --- |
+| **Harish Pasunuru** | Team Leader / Product and Integration | Product direction, integration, coordination |
+| **Vantipuli Sivamani** | Frontend Developer | React interface, editable brief and checklist experience |
+| **Thota Praveen Kumar** | Backend Developer | Express API and backend implementation |
+| **Udupa Saikumar** | Backend / AI Analysis and Testing | Rules-based analysis, backend testing, validation |
+
+## Deployment status and deployment guide
+
+**Deployment status: Pending.** No working public deployment URL is present in
+the repository, and no deployment configuration is included. A public URL
+must be verified before deployment can be reported as complete.
+
+Deployment guide:
+
+1. Build the frontend:
+
+   ```bash
+   npm run build --prefix client
+   ```
+
+2. Deploy the generated `client/dist` directory to a static host.
+3. Deploy the Node.js server from `server/`.
+4. Configure `PORT` on the server.
+5. Set `CLIENT_ORIGIN` to the deployed frontend origin.
+6. Set `VITE_API_BASE_URL` to the deployed backend origin before building the
+   frontend.
+7. Verify `GET /api/health` and `POST /api/analyze` on the public backend.
+8. Test the deployed frontend end to end.
+
+Do not publish a deployment link until the public application has been tested.
+
+## Roadmap — Round 3
+
+The following improvements are planned, not implemented:
+
+1. **Context-aware contradiction detection** — identify conflicting
+   requirements across sentences and sections.
+2. **Adaptive clarification questions** — select follow-ups based on the
+   evolving analysis and accumulated project context.
+3. **Requirement traceability and change tracking** — connect changes to
+   source evidence and preserve an auditable requirement history.
+
+## License / project information
+
+BriefReady is a private HackTheFuture — Round 2 project. No license file or
+license grant is included in this repository, so no reuse license should be
+assumed.
+
+For implementation notes and build history, see
+[`docs/BUILD_LOG.md`](docs/BUILD_LOG.md).
